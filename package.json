@@ -1,7 +1,7 @@
 {
   "name": "wa-hd-status-scraper",
   "version": "1.0.0",
-  "description": "Pipeline FFmpeg bersih untuk HD WhatsApp Status, hasil reverse-engineering Upload High Quality Status v15.0",
+  "description": "Pipeline FFmpeg bersih untuk HD WhatsApp Status (preset PureStatus v2026.20 & RisingApps v15.0)",
   "type": "module",
   "main": "wa-hd-status.js",
   "bin": {
