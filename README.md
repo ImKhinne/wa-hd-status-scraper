@@ -1,30 +1,30 @@
-# WA HD Status Scraper & Clean Pipeline
+# WA HD Status Scraper
 
-Repositori ini berisi hasil reverse-engineering aplikasi **Upload High Quality Status v15.0** (`com.risingapps.hdstatusuploader`) dan implementasi ulang pipeline encoding-nya memakai **FFmpeg CLI murni** — tanpa iklan, tracker, Firebase, Google Play Core, atau bloat Android.
+Modul JavaScript/Node.js dan catatan reverse-engineering untuk pipeline **HD WhatsApp Status**, dibangun ulang dari aplikasi **Upload High Quality Status v15.0** (`com.risingapps.hdstatusuploader`).
 
-Tujuan: menghasilkan video/foto Status WhatsApp yang tetap tajam dengan menahan parameter di bawah ambang re-encode agresif WhatsApp.
+Fokus proyek: FFmpeg bersih, tanpa iklan, tanpa tracker, tanpa bloat Android.
 
-## Arsitektur
+## Fitur
 
-Aplikasi asli memakai:
-
-- **FFmpegKit `full` GPL** di dalam APK (`libavcodec`, `libavfilter`, `libavformat`, `libx264`, dll).
-- **Luban** untuk kompresi foto (JPEG maksimal 1920×1920, kualitas adaptif).
-- **Media3 Transformer 1.10.1** untuk komposisi/export video thumbnail.
-- Google Mobile Ads, Firebase Analytics/Crashlytics/Messaging, dan Play Core yang tidak diperlukan untuk fungsi inti.
-
-Repositori ini membuang seluruh lapisan Android/iklan tersebut dan mempertahankan resep encoding-nya dalam satu skrip shell: `wa-hd-status.sh`.
+- **`processVideoStatus`** — video Status ke 720p sisi pendek, H.264, VBV capped, opsional split 30/60/90 detik.
+- **`processPhotoStatus`** — foto Status maksimal 1920×1920, JPEG kualitas adaptif sampai di bawah batas ukuran.
+- **`createPhotoVideoStatus`** — foto/poster menjadi klip video 720p (default 10 detik).
+- **`setVideoThumbnail`** — pasang gambar sampul sebagai frame awal video.
+- CLI dan library export dalam satu file.
+- Hanya memakai modul bawaan Node.js: `node:child_process`, `node:fs/promises`, `node:path`.
 
 ## Instalasi
 
-### Termux
+### 1. FFmpeg
+
+Termux:
 
 ```bash
 pkg update
 pkg install ffmpeg
 ```
 
-### Debian/Ubuntu
+Linux Debian/Ubuntu:
 
 ```bash
 sudo apt update
@@ -38,129 +38,181 @@ ffmpeg -version
 ffprobe -version
 ```
 
-## Penggunaan
+### 2. Modul
 
 ```bash
-chmod +x wa-hd-status.sh
-./wa-hd-status.sh <subcommand> ...
+git clone https://github.com/ImKhinne/wa-hd-status-scraper.git
+cd wa-hd-status-scraper
+node --version   # butuh Node.js >= 18
 ```
 
-### 1. `video` — HD Video Status
+Tidak ada dependency npm yang perlu diinstal.
+
+## Pemakaian CLI
 
 ```bash
-./wa-hd-status.sh video IN.mp4 OUT.mp4 [WATERMARK_PNG|-] [START_SEC] [DUR_SEC]
+node wa-hd-status.js --help
 ```
 
-Contoh:
+### Video Status
 
 ```bash
-./wa-hd-status.sh video input.mp4 hasil.mp4
-./wa-hd-status.sh video input.mp4 hasil.mp4 logo.png 2.5 14
+node wa-hd-status.js video input.mp4
+node wa-hd-status.js video input.mp4 --output hasil.mp4
+node wa-hd-status.js video input.mp4 --watermark logo.png
+node wa-hd-status.js video input.mp4 --start 2.5 --duration 14
+node wa-hd-status.js video panjang.mp4 --split 30
 ```
 
-- Tanpa watermark: gunakan `-` pada argumen watermark.
-- `START_SEC` dan `DUR_SEC` opsional; default mulai `0` dan durasi mengikuti video.
-- Orientasi dideteksi otomatis: portrait → `scale=720:-2`, landscape → `scale=-2:720`.
-- Watermark ditempel di pojok kanan bawah, diskalakan ke 30% lebar video.
+- `--split 30|60|90` memecah video panjang menjadi beberapa MP4.
+- Hasil split: `<nama>-part01.mp4`, `<nama>-part02.mp4`, dst.
+- Watermark diskalakan ke 30% lebar video dan ditempel di kanan bawah.
 
-### 2. `photo` — HD Photo Status
+### Foto Status
 
 ```bash
-./wa-hd-status.sh photo IN.jpg OUT.jpg
+node wa-hd-status.js photo foto.jpg
+node wa-hd-status.js photo foto.jpg --output foto-hd.jpg
+node wa-hd-status.js photo foto.jpg --max-bytes 460800
 ```
 
-Contoh:
+Loop kualitas: `100 → 94 → 88 → 82 → ...` sampai ukuran file ≤ `maxBytes` (default 450 KB).
+
+### Foto menjadi Video Status
 
 ```bash
-./wa-hd-status.sh photo foto.jpg foto-hd.jpg
+node wa-hd-status.js photo-video poster.jpg
+node wa-hd-status.js photo-video poster.jpg --duration 10
+node wa-hd-status.js photo-video poster.jpg --watermark logo.png
 ```
 
-- Resize maksimal 1920×1920 tanpa upscale.
-- JPEG kualitas tinggi (`-q:v 2`).
-- Tidak menambah metadata/alpha yang memicu rekompresi.
-
-### 3. `photo-video` — Photo Creation
+### Thumbnail Video
 
 ```bash
-./wa-hd-status.sh photo-video IN_IMAGE OUT.mp4 [WATERMARK_PNG|-]
+node wa-hd-status.js thumb video.mp4 cover.jpg
+node wa-hd-status.js thumb video.mp4 cover.jpg --seconds 1
 ```
 
-Contoh:
+Gambar sampul disisipkan sebagai frame awal, lalu video asli menyusul. Audio asli digeser agar tetap sinkron.
 
-```bash
-./wa-hd-status.sh photo-video foto.jpg story.mp4
-./wa-hd-status.sh photo-video foto.jpg story.mp4 logo.png
+## Pemakaian sebagai Module
+
+### Backend Node.js
+
+```js
+import {
+  processVideoStatus,
+  processPhotoStatus,
+  createPhotoVideoStatus,
+  setVideoThumbnail,
+} from './wa-hd-status.js';
+
+const video = await processVideoStatus('input.mp4', {
+  outputPath: 'output.mp4',
+  watermarkPath: 'logo.png',
+  splitSeconds: 30,
+});
+
+console.log(video.outputPath);
+console.log(video.segments);
+
+const photo = await processPhotoStatus('foto.jpg', {
+  maxBytes: 450 * 1024,
+});
+
+console.log(photo.finalQuality, photo.sizeBytes);
+
+const story = await createPhotoVideoStatus('poster.jpg', {
+  durationSeconds: 10,
+});
+
+const thumb = await setVideoThumbnail('video.mp4', 'cover.jpg', {
+  thumbSeconds: 1,
+});
 ```
 
-- Foto dijadikan video 5 detik.
-- Watermark opsional dengan overlay 30% lebar di kanan bawah.
-- Dimensi dibuat genap (`crop=trunc(iw/2)*2:trunc(ih/2)*2`) agar H.264 valid.
+### Bot WhatsApp (contoh)
 
-### 4. `thumb` — Thumbnail Video
+```js
+import { processVideoStatus } from './wa-hd-status.js';
 
-```bash
-./wa-hd-status.sh thumb IN.mp4 OUT.jpg [DETIK]
+async function kirimStatusVideo(sock, chatId, filePath) {
+  const result = await processVideoStatus(filePath, { splitSeconds: 30 });
+
+  for (const segment of result.segments) {
+    await sock.sendMessage(chatId, {
+      video: { url: segment },
+      caption: 'HD Status',
+    });
+  }
+}
 ```
 
-Contoh:
+## Parameter Encoding
 
-```bash
-./wa-hd-status.sh thumb input.mp4 cover.jpg 1.5
-```
-
-- Mengambil satu frame pada detik tertentu.
-- Sisi pendek diskalakan ke 720 px.
-- Output JPEG kualitas tinggi.
-
-## Ringkasan Parameter Encoding
-
-### Video HD
+### Video
 
 | Parameter | Nilai |
 |---|---|
 | Resolusi | sisi pendek 720 px |
-| Codec video | `libx264` |
-| CRF | `21` |
+| Codec | `libx264` |
+| CRF | `28` |
 | Maxrate | `1440k` |
-| Bufsize | `1000k` (durasi ≤ 5 dtk), `1450k` (> 5 dtk) |
-| Frame rate | `30` |
-| Audio | AAC, `44100 Hz`, `65k` |
+| Bufsize | `1000k` (≤ 5 dtk) / `1450k` (> 5 dtk) |
+| FPS | `30` |
+| Audio | AAC, `44100 Hz`, `128k` |
 | Pixel format | `yuv420p` |
-| Muxer | `-max_muxing_queue_size 9999` |
 | Fast start | `-movflags +faststart` |
+| Muxer | `-max_muxing_queue_size 9999` |
 
-Split durasi yang dipakai aplikasi asli: **30 / 60 / 90 detik** (29,95 / 59,95 / 89,95 dtk). Untuk video panjang, potong per segmen lalu encode tiap segmen.
+Split durasi: **30 / 60 / 90 detik**, mengikuti batas Status WhatsApp yang dipakai aplikasi asli (29,95 / 59,95 / 89,95 dtk).
 
-### Foto HD
+### Foto
 
 | Parameter | Nilai |
 |---|---|
 | Ukuran maksimal | 1920×1920 |
-| Format | JPEG |
-| Kualitas | tinggi, adaptif (Luban: mulai 100, turun 6 bila perlu) |
 | Upscale | tidak |
+| Format | JPEG |
+| Kualitas | adaptif 100, 94, 88, ... |
+| Target ukuran | 450 KB (`450 * 1024` bytes) |
 
-## Kenapa Parameter Ini Dipakai
+### Foto → Video
 
-- 720p pada sisi pendek dan bitrate puncak ±1,4 Mbps umumnya tidak memicu transcode berat di WhatsApp.
-- H.264 + `yuv420p` + AAC adalah kombinasi paling kompatibel.
-- Foto 1920 px dengan kualitas tinggi mengurangi kebutuhan kompresi ulang.
-- `faststart` mempercepat pemutaran tanpa perlu unduh penuh.
-- Ini bukan jaminan “bypass total”; hasil akhir tetap bergantung versi WhatsApp/server.
+| Parameter | Nilai |
+|---|---|
+| Durasi default | 10 detik |
+| FPS | 30 |
+| Resolusi | 720p sisi pendek |
+| Pixel format | `yuv420p` |
+| VBV | `maxrate 1440k`, bufsize 1000k/1450k |
 
 ## Struktur Repositori
 
 ```text
 .
 ├── README.md
-├── hasil-scrape-status-hd.md   # laporan teknis reverse-engineering
-├── wa-hd-status.sh             # pipeline FFmpeg bersih
+├── package.json
+├── wa-hd-status.js
+├── hasil-scrape-status-hd.md
 └── .gitignore
 ```
 
-## Catatan Hukum & Etika
+## Referensi Reverse Engineering
 
-- Reverse-engineering dilakukan untuk interoperabilitas, edukasi, dan preservasi.
-- Repositori ini tidak mendistribusikan APK, DEX, library native, atau aset berhak cipta.
-- Gunakan hanya pada media yang Anda miliki/diizinkan.
-- Proyek ini tidak berafiliasi dengan WhatsApp, Meta, atau pengembang aplikasi asli.
+Lihat [`hasil-scrape-status-hd.md`](./hasil-scrape-status-hd.md) untuk:
+
+- identitas package, SDK, dan iklan;
+- daftar library native FFmpegKit;
+- cara dekripsi string command;
+- resep asli video/foto/thumbnail dari dex;
+- penjelasan mengapa parameter tersebut menghindari kompresi agresif WhatsApp.
+
+Nilai asli yang tercatat di laporan (CRF 21, audio 65k, foto quality adaptif, klip foto 5 detik) tetap tersedia sebagai referensi. Modul Node.js ini memakai default konservatif sendiri (CRF 28, audio 128k, target foto 450 KB, klip foto 10 detik) dan semua parameter utama dapat diubah lewat opsi fungsi.
+
+## Catatan Hukum
+
+- Reverse-engineering untuk interoperabilitas, edukasi, dan preservasi.
+- Tidak ada APK, DEX, library native, atau aset berhak cipta yang didistribusikan di repo ini.
+- Tidak berafiliasi dengan WhatsApp, Meta, atau pengembang aplikasi asli.
+- Gunakan hanya pada media yang Anda miliki atau diizinkan.

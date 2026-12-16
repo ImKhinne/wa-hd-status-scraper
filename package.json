@@ -1,0 +1,27 @@
+{
+  "name": "wa-hd-status-scraper",
+  "version": "1.0.0",
+  "description": "Pipeline FFmpeg bersih untuk HD WhatsApp Status, hasil reverse-engineering Upload High Quality Status v15.0",
+  "type": "module",
+  "main": "wa-hd-status.js",
+  "bin": {
+    "wa-hd-status": "./wa-hd-status.js"
+  },
+  "scripts": {
+    "check": "node --check wa-hd-status.js",
+    "help": "node wa-hd-status.js --help"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "whatsapp",
+    "status",
+    "ffmpeg",
+    "video",
+    "compression",
+    "reverse-engineering"
+  ],
+  "author": "ImKhinne",
+  "license": "MIT"
+}
