@@ -5,7 +5,7 @@
 File yang diminta `Upload High Quality Status_1.5.0.apks` **tidak ada**. Path yang benar di perangkat:
 
 ```
-/storage/emulated/0/Project ngasal/Upload High Quality Status_15.0.apks   (27 MB)
+/storage/emulated/0/Project/Upload High Quality Status_15.0.apks   (27 MB)
 ```
 
 Analisis dilakukan pada file tersebut. Tidak ada file gambar yang dibuka/dibaca; semua ekstraksi lewat `unzip`, Python (androguard), dan pembacaan dex/teks.
